@@ -335,15 +335,8 @@ public class MainActivity extends BaseActivity implements
     // 转换功能按钮统一使用一个监听器，根据按钮 ID 判断任务类型
     /** Opens the command screen with the file and command already filled in. */
     private void openCommand(Uri uri, String command, String outputName) {
-        android.content.Intent intent = new android.content.Intent(
-                this, com.tech.ezconvert.ui.CustomCommandActivity.class);
-        // Passes on the temporary access to files that were shared from another app
-        intent.setData(uri);
-        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.putExtra("track_uri", uri.toString());
-        intent.putExtra("track_command", command);
-        intent.putExtra("track_name", outputName);
-        startActivity(intent);
+        com.tech.ezconvert.ui.HomeTools.open(this,
+                java.util.Collections.singletonList(uri), command, outputName);
     }
 
     /** Changes the container without re-encoding. */
@@ -376,6 +369,21 @@ public class MainActivity extends BaseActivity implements
         android.view.ViewGroup videoCard =
                 (android.view.ViewGroup) findViewById(R.id.screenshot_btn).getParent();
         videoCard.addView(remuxBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        com.tech.ezconvert.ui.HomeTools.install(this, selectFileBtn, () -> {
+            java.util.List<Uri> uris = new java.util.ArrayList<>();
+            for (String key : queueManager.getSelectedFilePaths()) {
+                Uri selected = queueManager.getUri(key);
+                uris.add(selected != null ? selected : Uri.fromFile(new File(key)));
+            }
+            return uris;
+        });
+        // Wait until all buttons are added, then arrange each card in two columns
+        selectFileBtn.post(() -> {
+            com.tech.ezconvert.ui.HomeTools.twoColumns(selectFileBtn);
+            com.tech.ezconvert.ui.HomeTools.twoColumns(findViewById(R.id.screenshot_btn));
+            com.tech.ezconvert.ui.HomeTools.twoColumns(findViewById(R.id.convert_audio_btn));
+        });
 
         // Track picker button, placed under "Select file"
         com.google.android.material.button.MaterialButton tracksBtn =
