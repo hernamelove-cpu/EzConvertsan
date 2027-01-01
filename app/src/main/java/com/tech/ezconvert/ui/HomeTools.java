@@ -44,6 +44,10 @@ public final class HomeTools {
         }
         ViewGroup card = (ViewGroup) anchor.getParent();
         int at = card.indexOfChild(anchor) + 1;
+        card.addView(button(activity, "Join videos", v -> JoinTools.join(activity, files.get())), at);
+        card.addView(button(activity, "Add audio / subtitle",
+                v -> JoinTools.addExternal(activity, files.get())), at);
+        at += 2;
         card.addView(button(activity, "Batch audio fix", v -> batch(activity, files.get())), at);
         card.addView(button(activity, "★ Favourite presets", v -> presets(activity, files.get())), at + 1);
     }

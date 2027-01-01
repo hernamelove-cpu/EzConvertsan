@@ -1457,7 +1457,8 @@ public class CustomCommandActivity extends BaseActivity {
             inputs.add(new CustomCommandSession.InputSource(uri, name, createInputCommandPath(name)));
         }
         commandEditor.setText(command);
-        setExecutionMode(uris.size() > 1 ? "batch" : "single");
+        // Numbered placeholders mean one job with several inputs, not a batch
+        setExecutionMode(uris.size() > 1 && command.contains("%INPUT%") ? "batch" : "single");
         String outputName = intent.getStringExtra("track_name");
         if (outputName == null) outputName = TrackPicker.outputName;
         if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText(outputName);
