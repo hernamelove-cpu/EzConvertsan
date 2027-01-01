@@ -135,7 +135,7 @@ public final class HomeTools {
         if (noFiles(activity, uris)) return;
         // The last entry in each list stands for every other language, including untagged tracks
         String[] audioNames = {"English", "Tamil", "Telugu", "Kannada", "Malayalam", "all other languages"};
-        String[][] audioCodes = {{"eng"}, {"tam"}, {"tel"}, {"kan"}, {"mal", "may"}};
+        String[][] audioCodes = {{"eng", "en"}, {"tam", "ta"}, {"tel", "te"}, {"kan", "kn"}, {"mal", "ml"}};
         String[] subNames = {"English", "Tamil", "all other languages"};
         String[][] subCodes = {{"eng"}, {"tam"}};
         String[] formats = {"Keep audio as it is", "Opus", "AAC", "AC3", "EAC3"};
@@ -211,18 +211,28 @@ public final class HomeTools {
         return boxes;
     }
 
-    /** The last box is "all other languages"; the ? lets files without a language pass. */
+    /** Languages removed by "all other languages". Anything not listed is kept, to stay safe. */
+    private static final String[] OTHER_LANGUAGES = ("hin hi fre fra fr spa es ger deu de ita it "
+            + "por pt rus ru jpn ja kor ko chi zho zh ara ar tur tr tha th vie vi ind id may msa ms "
+            + "pol pl dut nld nl swe sv nor nob no dan da fin fi cze ces cs hun hu rum ron ro "
+            + "gre ell el heb he ukr uk ben bn mar mr guj gu pan pa urd ur ori or asm as fil tgl "
+            + "hrv hr srp sr slo slk sk slv sl bul bg est et lav lv lit lt ice isl is cat ca "
+            + "baq eus eu glg gl per fas fa").split(" ");
+
+    /** Keeps every track, then subtracts the unwanted languages. The last box is "all other". */
     private static void mapLanguages(StringBuilder command, String type,
                                      CheckBox[] remove, String[][] codes) {
-        boolean removeOthers = remove[codes.length].isChecked();
-        if (!removeOthers) command.append(" -map 0:").append(type).append('?');
+        command.append(" -map 0:").append(type).append('?');
+        List<String> unwanted = new ArrayList<>();
         for (int i = 0; i < codes.length; i++) {
-            // Keeping others: subtract the ticked ones. Removing others: add the unticked ones.
-            if (remove[i].isChecked() == removeOthers) continue;
-            for (String code : codes[i]) {
-                command.append(removeOthers ? " -map 0:" : " -map -0:")
-                        .append(type).append(":m:language:").append(code).append('?');
-            }
+            if (remove[i].isChecked()) unwanted.addAll(java.util.Arrays.asList(codes[i]));
+        }
+        if (remove[codes.length].isChecked()) {
+            unwanted.addAll(java.util.Arrays.asList(OTHER_LANGUAGES));
+        }
+        for (String code : unwanted) {
+            // The ? lets files without that language pass
+            command.append(" -map -0:").append(type).append(":m:language:").append(code).append('?');
         }
     }
 
