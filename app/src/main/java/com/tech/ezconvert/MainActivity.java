@@ -368,19 +368,14 @@ public class MainActivity extends BaseActivity implements
     }
 
     private void setupButtonListeners() {
-        com.google.android.material.button.MaterialButton colorBtn =
-                new com.google.android.material.button.MaterialButton(this);
-        colorBtn.setText("App colour");
-        colorBtn.setOnClickListener(v -> com.tech.ezconvert.ui.AppColors.choose(this));
-        android.view.ViewGroup colorCard = (android.view.ViewGroup) selectFileBtn.getParent();
-        colorCard.addView(colorBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
-
         com.google.android.material.button.MaterialButton remuxBtn =
                 new com.google.android.material.button.MaterialButton(this);
         remuxBtn.setText("One-tap remux (MKV / MP4)");
         remuxBtn.setOnClickListener(v -> chooseRemux());
-        android.view.ViewGroup remuxCard = (android.view.ViewGroup) selectFileBtn.getParent();
-        remuxCard.addView(remuxBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        // Lives in the video processing card
+        android.view.ViewGroup videoCard =
+                (android.view.ViewGroup) findViewById(R.id.screenshot_btn).getParent();
+        videoCard.addView(remuxBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
 
         // Track picker button, placed under "Select file"
         com.google.android.material.button.MaterialButton tracksBtn =
