@@ -48,7 +48,7 @@ public final class HomeTools {
         card.addView(button(activity, "Add audio / subtitle",
                 v -> JoinTools.addExternal(activity, files.get())), at);
         at += 2;
-        card.addView(button(activity, "Batch audio fix", v -> batch(activity, files.get())), at);
+        card.addView(button(activity, "Batch fix + join", v -> batch(activity, files.get())), at);
         card.addView(button(activity, "★ Favourite presets", v -> presets(activity, files.get())), at + 1);
     }
 
@@ -149,6 +149,12 @@ public final class HomeTools {
         CheckBox covers = new CheckBox(activity);
         covers.setText("Remove cover images");
         form.addView(covers);
+        CheckBox join = new CheckBox(activity);
+        join.setText("Then join all into one file");
+        form.addView(join);
+        CheckBox mp4 = new CheckBox(activity);
+        mp4.setText("Save as MP4 (otherwise MKV)");
+        form.addView(mp4);
         Spinner format = spinner(activity, formats);
         Spinner rate = spinner(activity, rates);
         rate.setSelection(2);
@@ -177,7 +183,12 @@ public final class HomeTools {
                         }
                     }
                     command.append(" %OUTPUT_1%");
-                    open(activity, uris, command.toString(), "{{name}}_fixed.mkv");
+                    if (join.isChecked() || mp4.isChecked()) {
+                        Pipeline.start(activity, uris, command.toString(),
+                                join.isChecked(), mp4.isChecked());
+                    } else {
+                        open(activity, uris, command.toString(), "{{name}}_fixed.mkv");
+                    }
                 })
                 .setNegativeButton("Cancel", null)
                 .show();

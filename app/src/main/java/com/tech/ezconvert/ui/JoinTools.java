@@ -66,6 +66,12 @@ final class JoinTools {
             toast(activity, "Select 2 or more videos first");
             return;
         }
+        order(activity, files, "Check files", ordered -> check(activity, ordered));
+    }
+
+    /** Shows the reorder list, then hands over the chosen order. */
+    static void order(Activity activity, List<Uri> files, String next,
+                      java.util.function.Consumer<List<Uri>> done) {
         List<Uri> ordered = new ArrayList<>(files);
         // Natural order, so Part 2 comes before Part 10
         Collections.sort(ordered, (a, b) -> key(activity, a).compareTo(key(activity, b)));
@@ -78,7 +84,7 @@ final class JoinTools {
         new MaterialAlertDialogBuilder(activity)
                 .setTitle("Join order")
                 .setView(scroll)
-                .setPositiveButton("Check files", (d, w) -> check(activity, ordered))
+                .setPositiveButton(next, (d, w) -> done.accept(ordered))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
