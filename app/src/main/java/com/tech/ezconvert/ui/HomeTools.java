@@ -28,6 +28,20 @@ import java.util.function.Supplier;
 public final class HomeTools {
 
     public static void install(Activity activity, View anchor, Supplier<List<Uri>> files) {
+        if (activity instanceof androidx.activity.ComponentActivity) {
+            ((androidx.activity.ComponentActivity) activity).getOnBackPressedDispatcher()
+                    .addCallback((androidx.activity.ComponentActivity) activity,
+                            new androidx.activity.OnBackPressedCallback(true) {
+                                @Override
+                                public void handleOnBackPressed() {
+                                    new MaterialAlertDialogBuilder(activity)
+                                            .setTitle("Exit EzConvert?")
+                                            .setPositiveButton("Yes", (d, w) -> activity.finish())
+                                            .setNegativeButton("No", null)
+                                            .show();
+                                }
+                            });
+        }
         ViewGroup card = (ViewGroup) anchor.getParent();
         int at = card.indexOfChild(anchor) + 1;
         card.addView(button(activity, "Batch audio fix", v -> batch(activity, files.get())), at);
@@ -112,20 +126,25 @@ public final class HomeTools {
 
     private static void batch(Activity activity, List<Uri> uris) {
         if (noFiles(activity, uris)) return;
-        String[] languages = {"French", "Hindi", "Tamil", "Telugu", "Spanish", "German", "Japanese"};
-        String[][] codes = {{"fre", "fra"}, {"hin"}, {"tam"}, {"tel"}, {"spa"}, {"ger", "deu"}, {"jpn"}};
+        // The last entry in each list stands for every other language, including untagged tracks
+        String[] audioNames = {"English", "Tamil", "Telugu", "Kannada", "Malayalam", "all other languages"};
+        String[][] audioCodes = {{"eng"}, {"tam"}, {"tel"}, {"kan"}, {"mal", "may"}};
+        String[] subNames = {"English", "Tamil", "all other languages"};
+        String[][] subCodes = {{"eng"}, {"tam"}};
         String[] formats = {"Keep audio as it is", "Opus", "AAC", "AC3", "EAC3"};
         String[] encoders = {"copy", "libopus", "aac", "ac3", "eac3"};
         String[] rates = {"96k", "128k", "192k", "256k", "384k", "640k"};
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(48, 16, 48, 0);
-        CheckBox[] boxes = new CheckBox[languages.length];
-        for (int i = 0; i < languages.length; i++) {
-            boxes[i] = new CheckBox(activity);
-            boxes[i].setText("Remove " + languages[i] + " audio");
-            form.addView(boxes[i]);
-        }
+        CheckBox[] audio = removeBoxes(activity, form, audioNames, " audio");
+        CheckBox[] subs = removeBoxes(activity, form, subNames, " subtitles");
+        CheckBox chapters = new CheckBox(activity);
+        chapters.setText("Remove all chapters");
+        form.addView(chapters);
+        CheckBox covers = new CheckBox(activity);
+        covers.setText("Remove cover images");
+        form.addView(covers);
         Spinner format = spinner(activity, formats);
         Spinner rate = spinner(activity, rates);
         rate.setSelection(2);
@@ -137,14 +156,13 @@ public final class HomeTools {
                 .setTitle("Batch fix " + uris.size() + " file(s)")
                 .setView(scroll)
                 .setPositiveButton("Next", (dialog, which) -> {
-                    StringBuilder command = new StringBuilder("-i %INPUT% -map 0");
-                    for (int i = 0; i < boxes.length; i++) {
-                        if (!boxes[i].isChecked()) continue;
-                        // The ? lets files without that language pass
-                        for (String code : codes[i]) {
-                            command.append(" -map -0:a:m:language:").append(code).append('?');
-                        }
-                    }
+                    StringBuilder command = new StringBuilder("-i %INPUT% -map 0:V?");
+                    mapLanguages(command, "a", audio, audioCodes);
+                    mapLanguages(command, "s", subs, subCodes);
+                    // Fonts and other attachments stay; cover art is a video stream flagged attached_pic
+                    command.append(" -map 0:t?");
+                    if (!covers.isChecked()) command.append(" -map 0:v:disp:attached_pic?");
+                    if (chapters.isChecked()) command.append(" -map_chapters -1");
                     command.append(" -c copy");
                     int chosen = format.getSelectedItemPosition();
                     if (chosen > 0) {
@@ -159,6 +177,32 @@ public final class HomeTools {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private static CheckBox[] removeBoxes(Activity activity, LinearLayout form,
+                                          String[] names, String kind) {
+        CheckBox[] boxes = new CheckBox[names.length];
+        for (int i = 0; i < names.length; i++) {
+            boxes[i] = new CheckBox(activity);
+            boxes[i].setText("Remove " + names[i] + kind);
+            form.addView(boxes[i]);
+        }
+        return boxes;
+    }
+
+    /** The last box is "all other languages"; the ? lets files without a language pass. */
+    private static void mapLanguages(StringBuilder command, String type,
+                                     CheckBox[] remove, String[][] codes) {
+        boolean removeOthers = remove[codes.length].isChecked();
+        if (!removeOthers) command.append(" -map 0:").append(type).append('?');
+        for (int i = 0; i < codes.length; i++) {
+            // Keeping others: subtract the ticked ones. Removing others: add the unticked ones.
+            if (remove[i].isChecked() == removeOthers) continue;
+            for (String code : codes[i]) {
+                command.append(removeOthers ? " -map 0:" : " -map -0:")
+                        .append(type).append(":m:language:").append(code).append('?');
+            }
+        }
     }
 
     private static Spinner spinner(Activity activity, String[] items) {

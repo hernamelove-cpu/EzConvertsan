@@ -31,6 +31,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -266,6 +267,9 @@ public final class TrackPicker {
                 com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
         title.setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 20), dp(activity, 4));
         root.addView(title);
+        ChipGroup container = chips(activity, new String[]{"Save as MKV", "Save as MP4"});
+        container.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
+        root.addView(container);
         root.addView(tabs);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(list);
@@ -275,7 +279,10 @@ public final class TrackPicker {
         make.setText("Make command");
         make.setOnClickListener(v -> {
             sheet.dismiss();
-            result.onCommand(build(rows));
+            boolean mp4 = selected(container) == 1;
+            String command = build(rows, mp4);
+            if (mp4) outputName = outputName.replace(".mkv", ".mp4");
+            result.onCommand(command);
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(activity, 56));
         params.setMargins(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 16));
@@ -428,7 +435,7 @@ public final class TrackPicker {
         return name.append(".mkv").toString();
     }
 
-    private static String build(List<Row> rows) {
+    private static String build(List<Row> rows, boolean mp4) {
         outputName = smartName(rows);
         StringBuilder maps = new StringBuilder("-i %INPUT%");
         StringBuilder codecs = new StringBuilder(" -c copy");
@@ -442,6 +449,12 @@ public final class TrackPicker {
                 continue;
             }
             if (choice == 1) continue;
+            if (mp4) {
+                // MP4 has no attachments and only takes text subtitles
+                if ("attachment".equals(row.type)) continue;
+                if ("subtitle".equals(row.type) && !Arrays.asList("subrip", "ass", "ssa",
+                        "webvtt", "mov_text").contains(row.stream.optString("codec_name"))) continue;
+            }
             maps.append(" -map 0:").append(row.stream.optInt("index"));
             if (!"audio".equals(row.type) && !"subtitle".equals(row.type)) continue;
             if (row.isDefault != null) {
@@ -456,7 +469,9 @@ public final class TrackPicker {
             }
             if (row.rate == null) {
                 // MP4 text subtitles cannot be copied into MKV, so they become SRT
-                if ("mov_text".equals(row.stream.optString("codec_name"))) {
+                if (mp4) {
+                    codecs.append(" -c:s:").append(subtitle).append(" mov_text");
+                } else if ("mov_text".equals(row.stream.optString("codec_name"))) {
                     codecs.append(" -c:s:").append(subtitle).append(" srt");
                 }
                 subtitle++;
