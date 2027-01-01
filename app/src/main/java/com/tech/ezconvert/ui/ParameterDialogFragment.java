@@ -1113,23 +1113,42 @@ public class ParameterDialogFragment extends DialogFragment {
         });
     }
 
+    /** Saves the current settings under the typed name; a blank name gets the next number. */
+    private void savePresetAs(String typed) {
+        // Characters that are not allowed in file names are replaced
+        String cleaned = typed.trim().replaceAll("[\\\\/:*?\"<>|]", "-");
+        String newName = cleaned.isEmpty() ? presetManager.getNextPresetName() : cleaned;
+        if (presetManager.listPresetNames().contains(newName)) {
+            ToastUtils.show(requireActivity(), "That name is already used");
+            return;
+        }
+        // 收集当前参数
+        collectParamsFromUI();
+        if (presetManager.savePreset(newName, currentParams)) {
+            refreshPresetList();
+            // 自动选中新预设
+            int pos = presetManager.listPresetNames().indexOf(newName);
+            if (pos >= 0) {
+                presetAdapter.selectPosition(pos);
+                selectedPresetName = newName;
+            }
+            ToastUtils.show(requireActivity(), getString(R.string.toast_preset_saved, newName));
+        } else {
+            ToastUtils.show(requireActivity(), getString(R.string.toast_preset_save_failed));
+        }
+    }
+
     private void setupButtons() {
         btnSavePreset.setOnClickListener(v -> {
-            String newName = presetManager.getNextPresetName();
-            // 收集当前参数
-            collectParamsFromUI();
-            if (presetManager.savePreset(newName, currentParams)) {
-                refreshPresetList();
-                // 自动选中新预设
-                int pos = presetManager.listPresetNames().indexOf(newName);
-                if (pos >= 0) {
-                    presetAdapter.selectPosition(pos);
-                    selectedPresetName = newName;
-                }
-                ToastUtils.show(requireActivity(), getString(R.string.toast_preset_saved, newName));
-            } else {
-                ToastUtils.show(requireActivity(), getString(R.string.toast_preset_save_failed));
-            }
+            final android.widget.EditText input = new android.widget.EditText(requireContext());
+            input.setSingleLine(true);
+            input.setHint("Example: Compress for WhatsApp");
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("Preset name")
+                    .setView(input)
+                    .setPositiveButton("Save", (dialog, which) -> savePresetAs(input.getText().toString()))
+                    .setNegativeButton("Cancel", null)
+                    .show();
         });
 
         btnDeletePreset.setOnClickListener(v -> {
