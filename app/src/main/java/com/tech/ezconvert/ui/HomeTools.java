@@ -44,6 +44,9 @@ public final class HomeTools {
         }
         ViewGroup card = (ViewGroup) anchor.getParent();
         int at = card.indexOfChild(anchor) + 1;
+        card.addView(button(activity, "Auto-name episodes",
+                v -> EpisodeTools.rename(activity, files.get())), at);
+        at++;
         card.addView(button(activity, "Join videos", v -> JoinTools.join(activity, files.get())), at);
         card.addView(button(activity, "Add audio / subtitle",
                 v -> JoinTools.addExternal(activity, files.get())), at);
@@ -183,12 +186,15 @@ public final class HomeTools {
                         }
                     }
                     command.append(" %OUTPUT_1%");
+                    String built = command.toString();
+                    EpisodeTools.dryRun(activity, uris, built, () -> {
                     if (join.isChecked() || mp4.isChecked()) {
-                        Pipeline.start(activity, uris, command.toString(),
+                        Pipeline.start(activity, uris, built,
                                 join.isChecked(), mp4.isChecked());
                     } else {
-                        open(activity, uris, command.toString(), "{{name}}_fixed.mkv");
+                        open(activity, uris, built, "{{name}}_fixed.mkv");
                     }
+                    });
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
