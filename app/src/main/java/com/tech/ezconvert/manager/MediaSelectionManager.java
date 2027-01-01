@@ -91,6 +91,13 @@ public class MediaSelectionManager {
         String type = intent.getType();
         if (type == null && !Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
 
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            ArrayList<Uri> opened = new ArrayList<>();
+            opened.add(intent.getData());
+            validateAndLoadUris(opened, true);
+            return;
+        }
+
         if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             ArrayList<Uri> uriList;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
