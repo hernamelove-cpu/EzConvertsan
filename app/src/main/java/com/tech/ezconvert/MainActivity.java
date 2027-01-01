@@ -334,6 +334,13 @@ public class MainActivity extends BaseActivity implements
 
     // 转换功能按钮统一使用一个监听器，根据按钮 ID 判断任务类型
     private void setupButtonListeners() {
+        com.google.android.material.button.MaterialButton colorBtn =
+                new com.google.android.material.button.MaterialButton(this);
+        colorBtn.setText("App colour");
+        colorBtn.setOnClickListener(v -> com.tech.ezconvert.ui.AppColors.choose(this));
+        android.view.ViewGroup colorCard = (android.view.ViewGroup) selectFileBtn.getParent();
+        colorCard.addView(colorBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
         // Track picker button, placed under "Select file"
         com.google.android.material.button.MaterialButton tracksBtn =
                 new com.google.android.material.button.MaterialButton(this);
