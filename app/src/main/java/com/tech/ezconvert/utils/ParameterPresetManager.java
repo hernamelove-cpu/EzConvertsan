@@ -40,7 +40,8 @@ public class ParameterPresetManager {
         Arrays.sort(files, (f1, f2) -> {
             int n1 = extractNumber(f1.getName());
             int n2 = extractNumber(f2.getName());
-            return Integer.compare(n1, n2);
+            int byNumber = Integer.compare(n1, n2);
+            return byNumber != 0 ? byNumber : f1.getName().compareToIgnoreCase(f2.getName());
         });
         for (File f : files) {
             String name = f.getName().replace(".json", "");
