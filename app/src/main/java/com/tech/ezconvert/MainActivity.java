@@ -334,6 +334,31 @@ public class MainActivity extends BaseActivity implements
 
     // 转换功能按钮统一使用一个监听器，根据按钮 ID 判断任务类型
     private void setupButtonListeners() {
+        // Track picker button, placed under "Select file"
+        com.google.android.material.button.MaterialButton tracksBtn =
+                new com.google.android.material.button.MaterialButton(this);
+        tracksBtn.setText("Audio & subtitle tracks");
+        android.view.ViewGroup fileCard = (android.view.ViewGroup) selectFileBtn.getParent();
+        fileCard.addView(tracksBtn, fileCard.indexOfChild(selectFileBtn) + 1,
+                new android.widget.LinearLayout.LayoutParams(-1, -2));
+        tracksBtn.setOnClickListener(v -> {
+            java.util.List<String> files = queueManager.getSelectedFilePaths();
+            if (files.isEmpty()) {
+                ToastUtils.show(this, getString(R.string.toast_select_file_first));
+                return;
+            }
+            String key = files.get(0);
+            Uri selected = queueManager.getUri(key);
+            Uri uri = selected != null ? selected : Uri.fromFile(new File(key));
+            com.tech.ezconvert.ui.TrackPicker.show(this, uri.toString(), command -> {
+                android.content.Intent intent = new android.content.Intent(
+                        this, com.tech.ezconvert.ui.CustomCommandActivity.class);
+                intent.putExtra("track_uri", uri.toString());
+                intent.putExtra("track_command", command);
+                startActivity(intent);
+            });
+        });
+
         selectFileBtn.setOnClickListener(v -> {
             AnimationUtils.animateButtonClick(v);
             if (isTaskRunning || queueManager.hasActiveWorkOrPendingPrompt()) {
