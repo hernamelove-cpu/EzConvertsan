@@ -36,6 +36,9 @@ import java.util.Locale;
 
 /** Reads a file's audio and subtitle tracks and turns the user's choices into FFmpeg arguments. */
 public final class TrackPicker {
+    /** Suggested output name for the last command, such as {{name}}_eng-hin_Opus.mkv */
+    static String outputName = "{{name}}_tracks.mkv";
+
     public interface Result { void onCommand(String command); }
 
     private static final String[] AUDIO = {"Keep", "Remove", "Opus", "AAC", "AC3", "EAC3"};
@@ -405,7 +408,28 @@ public final class TrackPicker {
                 .append(key).append('=').append(escaped).append('"');
     }
 
+    private static String smartName(List<Row> rows) {
+        List<String> languages = new ArrayList<>();
+        List<String> formats = new ArrayList<>();
+        for (Row row : rows) {
+            if (!"audio".equals(row.type)) continue;
+            int choice = selected(row.action);
+            if (choice == 1) continue;
+            String language = row.language.getText().toString().replaceAll("[^A-Za-z]", "");
+            if (!language.isEmpty() && !"und".equals(language) && !languages.contains(language)) {
+                languages.add(language);
+            }
+            if (choice > 1 && !formats.contains(AUDIO[choice])) formats.add(AUDIO[choice]);
+        }
+        StringBuilder name = new StringBuilder("{{name}}");
+        if (!languages.isEmpty()) name.append('_').append(String.join("-", languages));
+        if (!formats.isEmpty()) name.append('_').append(String.join("-", formats));
+        if (languages.isEmpty() && formats.isEmpty()) name.append("_tracks");
+        return name.append(".mkv").toString();
+    }
+
     private static String build(List<Row> rows) {
+        outputName = smartName(rows);
         StringBuilder maps = new StringBuilder("-i %INPUT%");
         StringBuilder codecs = new StringBuilder(" -c copy");
         int audio = 0;

@@ -554,7 +554,13 @@ public class CustomCommandActivity extends BaseActivity {
             File file = new File(uri.getPath() == null ? "" : uri.getPath());
             return file.isFile() && file.canRead();
         }
-        return hasPersistedReadPermission(uri);
+        if (hasPersistedReadPermission(uri)) return true;
+        // Shared and "Open with" files only have temporary access, so test by opening
+        try (android.os.ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+            return file != null;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean hasPersistedReadPermission(Uri uri) {
@@ -1450,7 +1456,9 @@ public class CustomCommandActivity extends BaseActivity {
         inputs.add(new CustomCommandSession.InputSource(uri, name, createInputCommandPath(name)));
         commandEditor.setText(command);
         setExecutionMode("single");
-        if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText("{{name}}_tracks.mkv");
+        String outputName = intent.getStringExtra("track_name");
+        if (outputName == null) outputName = TrackPicker.outputName;
+        if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText(outputName);
         saveDraft();
     }
 
@@ -1462,7 +1470,7 @@ public class CustomCommandActivity extends BaseActivity {
         TrackPicker.show(this, inputs.get(0).uri, command -> {
             commandEditor.setText(command);
             setExecutionMode("single");
-            if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText("{{name}}_tracks.mkv");
+            if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText(TrackPicker.outputName);
         });
     }
 
