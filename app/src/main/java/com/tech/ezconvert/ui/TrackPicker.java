@@ -20,21 +20,26 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Reads a file's audio and subtitle tracks and turns the user's choices into FFmpeg arguments. */
-final class TrackPicker {
-    interface Result { void onCommand(String command); }
+public final class TrackPicker {
+    public interface Result { void onCommand(String command); }
 
     private static final String[] AUDIO = {"Keep", "Remove", "Opus", "AAC", "AC3", "EAC3"};
     private static final String[] CODECS = {"copy", "", "libopus", "aac", "ac3", "eac3"};
     private static final String[] SUBS = {"Keep", "Remove"};
     private static final String[] RATES = {"Auto", "96k", "128k", "192k", "256k", "384k", "640k"};
 
+    private static final String[] LAYOUT_NAMES = {"Same channels", "Mono", "Stereo", "5.1", "7.1"};
+    private static final String[] LAYOUTS = {"", "mono", "stereo", "5.1", "7.1"};
+    private static final int[] LAYOUT_CHANNELS = {0, 1, 2, 6, 8};
+
     private static final class Row {
+        Spinner layout;
         JSONObject stream;
         Spinner action;
         Spinner rate;
     }
 
-    static void show(Activity activity, String uri, Result result) {
+    public static void show(Activity activity, String uri, Result result) {
         Toast.makeText(activity, "Reading tracks…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
@@ -83,13 +88,13 @@ final class TrackPicker {
             Row row = new Row();
             row.stream = s;
             row.action = spinner(activity, audio ? AUDIO : SUBS);
-            LinearLayout line = new LinearLayout(activity);
-            line.addView(row.action);
+            list.addView(row.action);
             if (audio) {
                 row.rate = spinner(activity, RATES);
-                line.addView(row.rate);
+                row.layout = spinner(activity, LAYOUT_NAMES);
+                list.addView(row.rate);
+                list.addView(row.layout);
             }
-            list.addView(line);
             rows.add(row);
         }
         ScrollView scroll = new ScrollView(activity);
@@ -119,19 +124,30 @@ final class TrackPicker {
                 subtitle++;
                 continue;
             }
+            int layout = row.layout.getSelectedItemPosition();
+            // Changing channels needs re-encoding, so "Keep" converts with the same codec family
+            if (choice == 0 && layout > 0) {
+                String codec = row.stream.optString("codec_name");
+                choice = "eac3".equals(codec) ? 5 : "ac3".equals(codec) ? 4 : "opus".equals(codec) ? 2 : 3;
+            }
             if (choice > 1) {
-                int channels = row.stream.optInt("channels", 2);
+                int channels = layout > 0 ? LAYOUT_CHANNELS[layout] : row.stream.optInt("channels", 2);
+                String target = LAYOUTS[layout];
+                // AC3 and EAC3 encoders stop at 5.1
+                if (choice >= 4 && channels > 6) {
+                    channels = 6;
+                    target = "5.1";
+                }
                 String rate = row.rate.getSelectedItemPosition() > 0
                         ? (String) row.rate.getSelectedItem()
                         : channels > 2 ? (choice <= 3 ? "256k" : "448k") : (choice <= 3 ? "128k" : "192k");
                 codecs.append(" -c:a:").append(audio).append(' ').append(CODECS[choice])
                         .append(" -b:a:").append(audio).append(' ').append(rate);
-                if (choice == 2) {
-                    // Opus rejects some surround layouts such as 5.1(side)
+                // Opus rejects some surround layouts such as 5.1(side)
+                if (target.isEmpty() && choice == 2) target = "7.1|5.1|stereo|mono";
+                if (!target.isEmpty()) {
                     codecs.append(" -filter:a:").append(audio)
-                            .append(" \"aformat=channel_layouts=7.1|5.1|stereo|mono\"");
-                } else if (choice >= 4 && channels > 6) {
-                    codecs.append(" -ac:a:").append(audio).append(" 6");
+                            .append(" \"aformat=channel_layouts=").append(target).append('"');
                 }
             }
             audio++;

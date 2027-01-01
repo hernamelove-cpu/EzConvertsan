@@ -185,6 +185,7 @@ public class CustomCommandActivity extends BaseActivity {
         configurePickers();
         restoreDraft();
         bindButtons();
+        if (savedInstanceState == null) applyTrackChoice(getIntent());
         updateInputList();
         updateOutputLocationText();
         activeSessionId = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_SESSION_ID, "");
@@ -1436,6 +1437,21 @@ public class CustomCommandActivity extends BaseActivity {
                 .setNegativeButton(R.string.btn_cancel, null)
                 .setPositiveButton(R.string.btn_confirm_cancel, (dialog, which) -> WorkManager.getInstance(this).cancelWorkById(observedWorkId))
                 .show();
+    }
+
+    /** Fills in the file and command chosen with the main page track picker. */
+    private void applyTrackChoice(Intent intent) {
+        String uri = intent.getStringExtra("track_uri");
+        String command = intent.getStringExtra("track_command");
+        if (uri == null || command == null) return;
+        String name = queryDisplayName(Uri.parse(uri));
+        if (TextUtils.isEmpty(name)) name = Uri.parse(uri).getLastPathSegment();
+        inputs.clear();
+        inputs.add(new CustomCommandSession.InputSource(uri, name, createInputCommandPath(name)));
+        commandEditor.setText(command);
+        setExecutionMode("single");
+        if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText("{{name}}_tracks.mkv");
+        saveDraft();
     }
 
     private void pickTracks() {
