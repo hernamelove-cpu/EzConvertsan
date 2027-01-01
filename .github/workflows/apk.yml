@@ -1,0 +1,37 @@
+name: Make APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: test.keystore
+          key: ez-test-key
+      - name: Prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p libs app/src/debug
+          gh release download v9.0.2 --repo XiaoHao560/ffmpeg-kit-next --pattern "*.zip" --output ff.zip
+          unzip -q ff.zip -d libs/
+          [ -f test.keystore ] || keytool -genkeypair -keystore test.keystore -storepass android -keypass android -alias test -keyalg RSA -validity 10000 -dname CN=Test
+          echo '{"project_info":{"project_number":"123456789012","project_id":"test","storage_bucket":"test.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:123456789012:android:0123456789abcdef","android_client_info":{"package_name":"com.tech.ezconvert.debug"}},"api_key":[{"current_key":"AIzaSyA00000000000000000000000000000000"}]}],"configuration_version":"1"}' > app/src/debug/google-services.json
+      - name: Build
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/test.keystore
+          KEYSTORE_PASSWORD: android
+          KEY_ALIAS: test
+          KEY_PASSWORD: android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/*.apk
