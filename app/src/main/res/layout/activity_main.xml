@@ -56,10 +56,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="24dp"
                 android:id="@+id/status_card">
 
                 <LinearLayout
@@ -122,10 +122,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="24dp"
                 android:id="@+id/file_selection_card">
 
                 <LinearLayout
@@ -162,10 +162,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="24dp"
                 android:id="@+id/video_processing_card">
 
                 <LinearLayout
@@ -242,10 +242,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="24dp"
                 android:id="@+id/audio_processing_card">
 
                 <LinearLayout
@@ -292,10 +292,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp"
+                app:cardCornerRadius="24dp"
                 android:id="@+id/image_processing_card">
 
                 <LinearLayout

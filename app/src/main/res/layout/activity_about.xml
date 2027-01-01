@@ -53,10 +53,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_height="wrap_content"
@@ -127,10 +127,10 @@
                 android:layout_marginBottom="12dp"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:strokeWidth="0dp"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_height="wrap_content"
@@ -158,7 +158,7 @@
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="24dp"
                         android:focusable="true"
                         android:id="@+id/source_code_item">
 
@@ -231,7 +231,7 @@
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="24dp"
                         android:focusable="true"
                         android:id="@+id/feedback_item">
 
@@ -304,7 +304,7 @@
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="24dp"
                         android:focusable="true"
                         android:id="@+id/check_update_item">
 
@@ -397,7 +397,7 @@
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp"
                             app:cardBackgroundColor="@android:color/transparent"
-                            app:cardCornerRadius="8dp"
+                            app:cardCornerRadius="16dp"
                             android:focusable="true"
                             android:id="@+id/test_update_click_area">
 
@@ -457,7 +457,7 @@
                             app:cardElevation="0dp"
                             app:strokeWidth="0dp"
                             app:cardBackgroundColor="@android:color/transparent"
-                            app:cardCornerRadius="8dp"
+                            app:cardCornerRadius="16dp"
                             android:focusable="true"
                             android:id="@+id/force_check_update_click_area">
 
@@ -500,7 +500,7 @@
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="@android:color/transparent"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="24dp"
                         android:focusable="true"
                         android:id="@+id/developer_item">
 
@@ -571,12 +571,12 @@
                 android:layout_width="match_parent"
                 app:strokeColor="?attr/colorOutline"
                 app:cardElevation="0dp"
-                app:strokeWidth="1dp"
+                app:strokeWidth="0dp"
                 android:clipChildren="false"
-                app:cardBackgroundColor="@android:color/transparent"
+                app:cardBackgroundColor="?attr/colorSurfaceContainer"
                 android:clipToPadding="false"
                 style="@style/Widget.Material3.CardView.Outlined"
-                app:cardCornerRadius="12dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_height="wrap_content"
@@ -596,7 +596,7 @@
                         app:strokeWidth="0dp"
                         app:cardBackgroundColor="@android:color/transparent"
                         android:layout_marginStart="-4dp"
-                        app:cardCornerRadius="12dp"
+                        app:cardCornerRadius="24dp"
                         android:focusable="true"
                         android:id="@+id/license_item">
 

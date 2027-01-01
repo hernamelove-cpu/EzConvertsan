@@ -8,7 +8,7 @@
      app:cardElevation="8dp"
      app:strokeWidth="0dp"
      app:cardBackgroundColor="?attr/colorSurface"
-     app:cardCornerRadius="12dp">
+     app:cardCornerRadius="24dp">
 
     <LinearLayout
          android:layout_height="wrap_content"
