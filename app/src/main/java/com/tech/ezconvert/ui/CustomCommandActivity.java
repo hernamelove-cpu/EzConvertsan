@@ -1447,15 +1447,17 @@ public class CustomCommandActivity extends BaseActivity {
 
     /** Fills in the file and command chosen with the main page track picker. */
     private void applyTrackChoice(Intent intent) {
-        String uri = intent.getStringExtra("track_uri");
+        java.util.ArrayList<String> uris = intent.getStringArrayListExtra("track_uris");
         String command = intent.getStringExtra("track_command");
-        if (uri == null || command == null) return;
-        String name = queryDisplayName(Uri.parse(uri));
-        if (TextUtils.isEmpty(name)) name = Uri.parse(uri).getLastPathSegment();
+        if (uris == null || command == null) return;
         inputs.clear();
-        inputs.add(new CustomCommandSession.InputSource(uri, name, createInputCommandPath(name)));
+        for (String uri : uris) {
+            String name = queryDisplayName(Uri.parse(uri));
+            if (TextUtils.isEmpty(name)) name = Uri.parse(uri).getLastPathSegment();
+            inputs.add(new CustomCommandSession.InputSource(uri, name, createInputCommandPath(name)));
+        }
         commandEditor.setText(command);
-        setExecutionMode("single");
+        setExecutionMode(uris.size() > 1 ? "batch" : "single");
         String outputName = intent.getStringExtra("track_name");
         if (outputName == null) outputName = TrackPicker.outputName;
         if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText(outputName);
