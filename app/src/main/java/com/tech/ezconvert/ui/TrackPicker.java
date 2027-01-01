@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
 import android.net.Uri;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,6 +41,7 @@ public final class TrackPicker {
     private static final int[] LAYOUT_CHANNELS = {0, 1, 2, 6, 8};
 
     private static final class Row {
+        String type;
         JSONObject stream;
         ChipGroup action;
         ChipGroup rate;
@@ -55,9 +57,9 @@ public final class TrackPicker {
                         ? FFmpegKitConfig.getSafParameterForRead(activity, parsed)
                         : parsed.getPath();
                 String json = FFprobeKit.executeWithArguments(new String[]{
-                        "-v", "quiet", "-print_format", "json", "-show_streams", path}).getOutput();
-                JSONArray streams = new JSONObject(json).getJSONArray("streams");
-                activity.runOnUiThread(() -> choose(activity, streams, result));
+                        "-v", "quiet", "-print_format", "json", "-show_streams", "-show_chapters", path}).getOutput();
+                JSONObject info = new JSONObject(json);
+                activity.runOnUiThread(() -> choose(activity, info, result));
             } catch (Exception e) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
                         "Could not read tracks: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -98,13 +100,35 @@ public final class TrackPicker {
         return group.indexOfChild(group.findViewById(group.getCheckedChipId()));
     }
 
-    private static String describe(JSONObject stream, boolean audio) {
-        String info = stream.optString("codec_name").toUpperCase(Locale.ROOT);
-        if (!audio) return info;
-        int channels = stream.optInt("channels");
-        String layout = channels == 1 ? "Mono" : channels == 2 ? "Stereo"
-                : channels == 6 ? "5.1" : channels == 8 ? "7.1" : channels + " ch";
-        return info + "  •  " + layout;
+    /** One line like: AUDIO · eac3 (5.1(side) 48000Hz 192kbps) */
+    private static String describe(JSONObject stream, String type) {
+        List<String> details = new ArrayList<>();
+        if ("video".equals(type) || "cover".equals(type)) {
+            details.add(stream.optInt("width") + "x" + stream.optInt("height"));
+            String[] rate = stream.optString("avg_frame_rate").split("/");
+            if ("video".equals(type) && rate.length == 2 && !"0".equals(rate[1])) {
+                details.add(String.format(Locale.ROOT, "%.2ffps",
+                        Double.parseDouble(rate[0]) / Double.parseDouble(rate[1])));
+            }
+            details.add(stream.optString("pix_fmt"));
+        } else if ("audio".equals(type)) {
+            details.add(stream.optString("channel_layout", stream.optInt("channels") + " ch"));
+            details.add(stream.optString("sample_rate") + "Hz");
+        }
+        JSONObject tags = stream.optJSONObject("tags");
+        long bits = stream.optLong("bit_rate", tags == null ? 0 : tags.optLong("BPS"));
+        if (bits > 0) details.add((bits / 1000) + "kbps");
+        if (tags != null && !tags.optString("filename").isEmpty()) details.add(tags.optString("filename"));
+        String info = type.toUpperCase(Locale.ROOT) + " · " + stream.optString("codec_name", "file");
+        if (!details.isEmpty()) info += " (" + String.join(" ", details).trim() + ")";
+        JSONObject disposition = stream.optJSONObject("disposition");
+        if (disposition != null && disposition.optInt("default") == 1) info += "\nDefault";
+        return info;
+    }
+
+    private static String time(double seconds) {
+        int total = (int) seconds;
+        return String.format(Locale.ROOT, "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60);
     }
 
     private static String name(JSONObject stream) {
@@ -116,31 +140,71 @@ public final class TrackPicker {
         return title.isEmpty() ? language : language + " — " + title;
     }
 
-    private static void choose(Activity activity, JSONArray streams, Result result) {
+    private static void choose(Activity activity, JSONObject info, Result result) {
         if (activity.isFinishing()) return;
         BottomSheetDialog sheet = new BottomSheetDialog(activity);
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(activity, 16), 0, dp(activity, 16), dp(activity, 8));
         List<Row> rows = new ArrayList<>();
-        for (String type : new String[]{"audio", "subtitle"}) {
-            boolean audio = "audio".equals(type);
-            boolean headed = false;
+        JSONArray streams = info.optJSONArray("streams");
+        if (streams == null) streams = new JSONArray();
+        for (String type : new String[]{"video", "audio", "subtitle", "cover", "attachment"}) {
+            boolean found = false;
             for (int i = 0; i < streams.length(); i++) {
                 JSONObject stream = streams.optJSONObject(i);
-                if (!type.equals(stream.optString("codec_type"))) continue;
-                if (!headed) {
-                    list.addView(text(activity, audio ? "Audio" : "Subtitles",
-                            com.google.android.material.R.style.TextAppearance_Material3_TitleMedium));
-                    headed = true;
-                }
-                rows.add(card(activity, list, stream, audio));
+                String kind = stream.optString("codec_type");
+                JSONObject disposition = stream.optJSONObject("disposition");
+                // Embedded cover art appears as a video stream flagged "attached_pic"
+                if ("video".equals(kind) && disposition != null
+                        && disposition.optInt("attached_pic") == 1) kind = "cover";
+                if (!type.equals(kind)) continue;
+                rows.add(card(activity, list, stream, type));
+                found = true;
             }
+            if (!found && "cover".equals(type)) note(activity, list, "cover", "No cover image");
         }
-        if (rows.isEmpty()) {
-            list.addView(text(activity, "No audio or subtitle tracks found",
-                    com.google.android.material.R.style.TextAppearance_Material3_BodyLarge));
+        JSONArray chapters = info.optJSONArray("chapters");
+        if (chapters == null || chapters.length() == 0) {
+            note(activity, list, "chapter", "No chapters");
+        } else {
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < chapters.length(); i++) {
+                JSONObject chapter = chapters.optJSONObject(i);
+                JSONObject tags = chapter.optJSONObject("tags");
+                names.append(time(chapter.optDouble("start_time"))).append("  ")
+                        .append(tags == null ? "Chapter " + (i + 1) : tags.optString("title"))
+                        .append('\n');
+            }
+            Row row = new Row();
+            row.type = "chapter";
+            LinearLayout body = box(activity, list, "chapter");
+            body.addView(text(activity, "CHAPTERS · " + chapters.length(),
+                    com.google.android.material.R.style.TextAppearance_Material3_TitleSmall));
+            body.addView(text(activity, names.toString().trim(),
+                    com.google.android.material.R.style.TextAppearance_Material3_BodySmall));
+            row.action = chips(activity, SUBS);
+            body.addView(row.action);
+            rows.add(row);
         }
+
+        ChipGroup filter = chips(activity,
+                new String[]{"All", "Video", "Audio", "Subtitles", "Chapters", "Cover"});
+        String[] kinds = {"", "video", "audio", "subtitle", "chapter", "cover"};
+        filter.setOnCheckedStateChangeListener((group, ids) -> {
+            String wanted = kinds[selected(group)];
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View child = list.getChildAt(i);
+                // Attachments (fonts and similar) are listed with the cover
+                boolean show = wanted.isEmpty() || wanted.equals(child.getTag())
+                        || ("cover".equals(wanted) && "attachment".equals(child.getTag()));
+                child.setVisibility(show ? View.VISIBLE : View.GONE);
+            }
+        });
+        HorizontalScrollView tabs = new HorizontalScrollView(activity);
+        tabs.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
+        tabs.addView(filter);
+        filter.setSingleLine(true);
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -148,6 +212,7 @@ public final class TrackPicker {
                 com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
         title.setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 20), dp(activity, 4));
         root.addView(title);
+        root.addView(tabs);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(list);
         // Weight 1 keeps the button pinned to the bottom while the cards scroll
@@ -171,23 +236,41 @@ public final class TrackPicker {
         sheet.show();
     }
 
-    private static Row card(Activity activity, LinearLayout list, JSONObject stream, boolean audio) {
+    private static LinearLayout box(Activity activity, LinearLayout list, String tag) {
         MaterialCardView card = new MaterialCardView(activity);
         card.setRadius(dp(activity, 20));
+        card.setTag(tag);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
         card.addView(body);
-        TextView heading = text(activity, name(stream),
-                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
-        body.addView(heading);
-        body.addView(text(activity, describe(stream, audio),
-                com.google.android.material.R.style.TextAppearance_Material3_BodySmall));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(activity, 5), 0, dp(activity, 5));
+        list.addView(card, params);
+        return body;
+    }
+
+    private static void note(Activity activity, LinearLayout list, String tag, String message) {
+        box(activity, list, tag).addView(text(activity, message,
+                com.google.android.material.R.style.TextAppearance_Material3_BodyMedium));
+    }
+
+    private static Row card(Activity activity, LinearLayout list, JSONObject stream, String type) {
+        boolean audio = "audio".equals(type);
+        LinearLayout body = box(activity, list, type);
+        body.addView(text(activity, describe(stream, type),
+                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall));
+        if (audio || "subtitle".equals(type)) {
+            body.addView(text(activity, name(stream),
+                    com.google.android.material.R.style.TextAppearance_Material3_BodySmall));
+        }
 
         Row row = new Row();
+        row.type = type;
         row.stream = stream;
         row.action = chips(activity, audio ? AUDIO : SUBS);
-        body.addView(row.action);
+        // The main video is always copied, so it has nothing to choose
+        if (!"video".equals(type)) body.addView(row.action);
 
         LinearLayout options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
@@ -209,21 +292,24 @@ public final class TrackPicker {
             body.setAlpha(choice == 1 ? 0.5f : 1f);
         });
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(0, dp(activity, 5), 0, dp(activity, 5));
-        list.addView(card, params);
         return row;
     }
 
     private static String build(List<Row> rows) {
-        StringBuilder maps = new StringBuilder("-i %INPUT% -map 0:v?");
-        StringBuilder codecs = new StringBuilder(" -map 0:t? -map_chapters 0 -c copy");
+        StringBuilder maps = new StringBuilder("-i %INPUT%");
+        StringBuilder codecs = new StringBuilder(" -c copy");
         int audio = 0;
         int subtitle = 0;
+        String chapterSource = "0";
         for (Row row : rows) {
             int choice = selected(row.action);
+            if ("chapter".equals(row.type)) {
+                if (choice == 1) chapterSource = "-1";
+                continue;
+            }
             if (choice == 1) continue;
             maps.append(" -map 0:").append(row.stream.optInt("index"));
+            if (!"audio".equals(row.type) && !"subtitle".equals(row.type)) continue;
             if (row.rate == null) {
                 // MP4 text subtitles cannot be copied into MKV, so they become SRT
                 if ("mov_text".equals(row.stream.optString("codec_name"))) {
@@ -255,6 +341,6 @@ public final class TrackPicker {
             }
             audio++;
         }
-        return maps.toString() + codecs + " %OUTPUT_1%";
+        return maps.toString() + " -map_chapters " + chapterSource + codecs + " %OUTPUT_1%";
     }
 }
