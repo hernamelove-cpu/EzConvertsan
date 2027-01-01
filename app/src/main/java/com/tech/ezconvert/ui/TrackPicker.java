@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.net.Uri;
 import android.widget.LinearLayout;
@@ -46,6 +48,10 @@ public final class TrackPicker {
         ChipGroup action;
         ChipGroup rate;
         ChipGroup layout;
+        CheckBox isDefault;
+        CheckBox isForced;
+        EditText title;
+        EditText language;
     }
 
     public static void show(Activity activity, String uri, Result result) {
@@ -57,7 +63,7 @@ public final class TrackPicker {
                         ? FFmpegKitConfig.getSafParameterForRead(activity, parsed)
                         : parsed.getPath();
                 String json = FFprobeKit.executeWithArguments(new String[]{
-                        "-v", "quiet", "-print_format", "json", "-show_streams", "-show_chapters", path}).getOutput();
+                        "-v", "quiet", "-print_format", "json", "-show_streams", "-show_chapters", "-show_format", path}).getOutput();
                 JSONObject info = new JSONObject(json);
                 activity.runOnUiThread(() -> choose(activity, info, result));
             } catch (Exception e) {
@@ -101,7 +107,7 @@ public final class TrackPicker {
     }
 
     /** One line like: AUDIO · eac3 (5.1(side) 48000Hz 192kbps) */
-    private static String describe(JSONObject stream, String type) {
+    private static String describe(JSONObject stream, String type, double duration) {
         List<String> details = new ArrayList<>();
         if ("video".equals(type) || "cover".equals(type)) {
             details.add(stream.optInt("width") + "x" + stream.optInt("height"));
@@ -118,12 +124,49 @@ public final class TrackPicker {
         JSONObject tags = stream.optJSONObject("tags");
         long bits = stream.optLong("bit_rate", tags == null ? 0 : tags.optLong("BPS"));
         if (bits > 0) details.add((bits / 1000) + "kbps");
+        // MKV files often store exact track sizes; otherwise estimate from bitrate and length
+        long bytes = tags == null ? 0 : tags.optLong("NUMBER_OF_BYTES", tags.optLong("NUMBER_OF_BYTES-eng"));
+        if (bytes > 0) details.add(size(bytes));
+        else if (bits > 0 && duration > 0 && !"cover".equals(type)) {
+            details.add("≈" + size((long) (bits / 8.0 * duration)));
+        }
         if (tags != null && !tags.optString("filename").isEmpty()) details.add(tags.optString("filename"));
         String info = type.toUpperCase(Locale.ROOT) + " · " + stream.optString("codec_name", "file");
         if (!details.isEmpty()) info += " (" + String.join(" ", details).trim() + ")";
         JSONObject disposition = stream.optJSONObject("disposition");
         if (disposition != null && disposition.optInt("default") == 1) info += "\nDefault";
         return info;
+    }
+
+    private static String size(long bytes) {
+        if (bytes >= 1L << 30) return String.format(Locale.ROOT, "%.2f GB", bytes / (double) (1L << 30));
+        if (bytes >= 1L << 20) return String.format(Locale.ROOT, "%.1f MB", bytes / (double) (1L << 20));
+        return Math.max(1, bytes / 1024) + " KB";
+    }
+
+    private static String tag(JSONObject stream, String key) {
+        JSONObject tags = stream.optJSONObject("tags");
+        return tags == null ? "" : tags.optString(key);
+    }
+
+    private static boolean flag(JSONObject stream, String key) {
+        JSONObject disposition = stream.optJSONObject("disposition");
+        return disposition != null && disposition.optInt(key) == 1;
+    }
+
+    private static EditText field(Context context, String hint, String value) {
+        EditText field = new EditText(context);
+        field.setHint(hint);
+        field.setText(value);
+        field.setSingleLine(true);
+        return field;
+    }
+
+    private static CheckBox check(Context context, String label, boolean checked) {
+        CheckBox box = new CheckBox(context);
+        box.setText(label);
+        box.setChecked(checked);
+        return box;
     }
 
     private static String time(double seconds) {
@@ -147,6 +190,9 @@ public final class TrackPicker {
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(activity, 16), 0, dp(activity, 16), dp(activity, 8));
         List<Row> rows = new ArrayList<>();
+        JSONObject format = info.optJSONObject("format");
+        double duration = format == null ? 0 : format.optDouble("duration", 0);
+        String total = format == null || format.optLong("size") <= 0 ? "" : " · " + size(format.optLong("size"));
         JSONArray streams = info.optJSONArray("streams");
         if (streams == null) streams = new JSONArray();
         for (String type : new String[]{"video", "audio", "subtitle", "cover", "attachment"}) {
@@ -159,7 +205,7 @@ public final class TrackPicker {
                 if ("video".equals(kind) && disposition != null
                         && disposition.optInt("attached_pic") == 1) kind = "cover";
                 if (!type.equals(kind)) continue;
-                rows.add(card(activity, list, stream, type));
+                rows.add(card(activity, list, stream, type, duration));
                 found = true;
             }
             if (!found && "cover".equals(type)) note(activity, list, "cover", "No cover image");
@@ -208,7 +254,7 @@ public final class TrackPicker {
 
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(activity, "Tracks",
+        TextView title = text(activity, "Tracks" + total,
                 com.google.android.material.R.style.TextAppearance_Material3_HeadlineSmall);
         title.setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 20), dp(activity, 4));
         root.addView(title);
@@ -255,10 +301,10 @@ public final class TrackPicker {
                 com.google.android.material.R.style.TextAppearance_Material3_BodyMedium));
     }
 
-    private static Row card(Activity activity, LinearLayout list, JSONObject stream, String type) {
+    private static Row card(Activity activity, LinearLayout list, JSONObject stream, String type, double duration) {
         boolean audio = "audio".equals(type);
         LinearLayout body = box(activity, list, type);
-        body.addView(text(activity, describe(stream, type),
+        body.addView(text(activity, describe(stream, type, duration),
                 com.google.android.material.R.style.TextAppearance_Material3_TitleSmall));
         if (audio || "subtitle".equals(type)) {
             body.addView(text(activity, name(stream),
@@ -285,14 +331,40 @@ public final class TrackPicker {
             options.addView(row.layout);
             body.addView(options);
         }
+        LinearLayout edit = new LinearLayout(activity);
+        edit.setOrientation(LinearLayout.VERTICAL);
+        if (audio || "subtitle".equals(type)) {
+            row.isDefault = check(activity, "Default", flag(stream, "default"));
+            row.isForced = check(activity, "Forced", flag(stream, "forced"));
+            row.title = field(activity, "Track name", tag(stream, "title"));
+            row.language = field(activity, "Language code (eng, hin, tam…)", tag(stream, "language"));
+            LinearLayout flags = new LinearLayout(activity);
+            flags.addView(row.isDefault);
+            flags.addView(row.isForced);
+            edit.addView(flags);
+            edit.addView(row.title);
+            edit.addView(row.language);
+            body.addView(edit);
+        }
         row.action.setOnCheckedStateChangeListener((group, ids) -> {
             int choice = selected(group);
             // Bitrate and channels only matter when converting
             options.setVisibility(choice > 1 ? View.VISIBLE : View.GONE);
             body.setAlpha(choice == 1 ? 0.5f : 1f);
+            edit.setVisibility(choice == 1 ? View.GONE : View.VISIBLE);
         });
 
         return row;
+    }
+
+    private static void metadata(StringBuilder command, String target, String key,
+                                 EditText field, String original) {
+        // % is reserved for the app's %INPUT% and %OUTPUT% placeholders
+        String value = field.getText().toString().trim().replace("%", "");
+        if (value.equals(original)) return;
+        String escaped = value.replace("\\", "\\\\").replace("\"", "\\\"");
+        command.append(" -metadata:s").append(target).append(" \"")
+                .append(key).append('=').append(escaped).append('"');
     }
 
     private static String build(List<Row> rows) {
@@ -310,6 +382,16 @@ public final class TrackPicker {
             if (choice == 1) continue;
             maps.append(" -map 0:").append(row.stream.optInt("index"));
             if (!"audio".equals(row.type) && !"subtitle".equals(row.type)) continue;
+            if (row.isDefault != null) {
+                boolean isAudio = "audio".equals(row.type);
+                String target = (isAudio ? ":a:" : ":s:") + (isAudio ? audio : subtitle);
+                // + and - change only these two flags and keep the others
+                codecs.append(" -disposition").append(target).append(' ')
+                        .append(row.isDefault.isChecked() ? "+default" : "-default")
+                        .append(row.isForced.isChecked() ? "+forced" : "-forced");
+                metadata(codecs, target, "title", row.title, tag(row.stream, "title"));
+                metadata(codecs, target, "language", row.language, tag(row.stream, "language"));
+            }
             if (row.rate == null) {
                 // MP4 text subtitles cannot be copied into MKV, so they become SRT
                 if ("mov_text".equals(row.stream.optString("codec_name"))) {
