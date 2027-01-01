@@ -93,6 +93,8 @@ public abstract class BaseActivity extends AppCompatActivity {
             } catch (Throwable e) {
                 Log.e("BaseActivity", "应用动态取色失败，已回退到普通主题", e);
             }
+            // The colour picked on the main page wins over wallpaper colours
+            AppColors.apply(this);
             try {
                 appearanceStateKey = themeManager.getAppearanceStateKey();
             } catch (Throwable e) {

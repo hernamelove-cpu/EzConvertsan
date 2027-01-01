@@ -2,6 +2,8 @@ package com.tech.ezconvert.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CheckBox;
@@ -22,6 +24,8 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipDrawable;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.color.MaterialColors;
+import androidx.core.graphics.ColorUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -230,6 +234,7 @@ public final class TrackPicker {
             body.addView(text(activity, names.toString().trim(),
                     com.google.android.material.R.style.TextAppearance_Material3_BodySmall));
             row.action = chips(activity, SUBS);
+            tint(row.action, colorFor("chapter"));
             body.addView(row.action);
             rows.add(row);
         }
@@ -282,10 +287,38 @@ public final class TrackPicker {
         sheet.show();
     }
 
+    private static int colorFor(String kind) {
+        switch (kind) {
+            case "video": return 0xFF2979FF;
+            case "audio": return 0xFF00A86B;
+            case "subtitle": return 0xFFFF8F00;
+            case "chapter": return 0xFF8E44EC;
+            case "cover": return 0xFFE91E63;
+            default: return 0xFF00ACC1;
+        }
+    }
+
+    private static void tint(ChipGroup group, int color) {
+        ColorStateList background = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{ColorUtils.setAlphaComponent(color, 110), Color.TRANSPARENT});
+        for (int i = 0; i < group.getChildCount(); i++) {
+            Chip chip = (Chip) group.getChildAt(i);
+            chip.setChipBackgroundColor(background);
+            chip.setChipStrokeColor(ColorStateList.valueOf(color));
+        }
+    }
+
     private static LinearLayout box(Activity activity, LinearLayout list, String tag) {
         MaterialCardView card = new MaterialCardView(activity);
         card.setRadius(dp(activity, 20));
         card.setTag(tag);
+        // Each kind of track gets its own colour, tinted so it also works in dark mode
+        int color = colorFor(tag);
+        card.setCardBackgroundColor(MaterialColors.layer(MaterialColors.getColor(activity,
+                com.google.android.material.R.attr.colorSurface, Color.WHITE), color, 0.16f));
+        card.setStrokeColor(color);
+        card.setStrokeWidth(dp(activity, 2));
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
@@ -304,8 +337,10 @@ public final class TrackPicker {
     private static Row card(Activity activity, LinearLayout list, JSONObject stream, String type, double duration) {
         boolean audio = "audio".equals(type);
         LinearLayout body = box(activity, list, type);
-        body.addView(text(activity, describe(stream, type, duration),
-                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall));
+        TextView heading = text(activity, describe(stream, type, duration),
+                com.google.android.material.R.style.TextAppearance_Material3_TitleSmall);
+        heading.setTextColor(colorFor(type));
+        body.addView(heading);
         if (audio || "subtitle".equals(type)) {
             body.addView(text(activity, name(stream),
                     com.google.android.material.R.style.TextAppearance_Material3_BodySmall));
@@ -315,6 +350,7 @@ public final class TrackPicker {
         row.type = type;
         row.stream = stream;
         row.action = chips(activity, audio ? AUDIO : SUBS);
+        tint(row.action, colorFor(type));
         // The main video is always copied, so it has nothing to choose
         if (!"video".equals(type)) body.addView(row.action);
 
@@ -325,6 +361,8 @@ public final class TrackPicker {
             int label = com.google.android.material.R.style.TextAppearance_Material3_LabelLarge;
             row.rate = chips(activity, RATES);
             row.layout = chips(activity, LAYOUT_NAMES);
+            tint(row.rate, colorFor(type));
+            tint(row.layout, colorFor(type));
             options.addView(text(activity, "Bitrate", label));
             options.addView(row.rate);
             options.addView(text(activity, "Channels", label));
