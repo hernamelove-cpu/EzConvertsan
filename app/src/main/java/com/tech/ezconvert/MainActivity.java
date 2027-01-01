@@ -333,6 +333,40 @@ public class MainActivity extends BaseActivity implements
     }
 
     // 转换功能按钮统一使用一个监听器，根据按钮 ID 判断任务类型
+    /** Opens the command screen with the file and command already filled in. */
+    private void openCommand(Uri uri, String command, String outputName) {
+        android.content.Intent intent = new android.content.Intent(
+                this, com.tech.ezconvert.ui.CustomCommandActivity.class);
+        // Passes on the temporary access to files that were shared from another app
+        intent.setData(uri);
+        intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.putExtra("track_uri", uri.toString());
+        intent.putExtra("track_command", command);
+        intent.putExtra("track_name", outputName);
+        startActivity(intent);
+    }
+
+    /** Changes the container without re-encoding. */
+    private void chooseRemux() {
+        java.util.List<String> files = queueManager.getSelectedFilePaths();
+        if (files.isEmpty()) {
+            ToastUtils.show(this, getString(R.string.toast_select_file_first));
+            return;
+        }
+        String key = files.get(0);
+        Uri selected = queueManager.getUri(key);
+        Uri uri = selected != null ? selected : Uri.fromFile(new File(key));
+        String[] choices = {"MKV (keeps everything)", "MP4 (drops subtitles and attachments)"};
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Remux without re-encoding")
+                .setItems(choices, (dialog, which) -> openCommand(uri,
+                        which == 0
+                                ? "-i %INPUT% -map 0 -c copy %OUTPUT_1%"
+                                : "-i %INPUT% -map 0:V -map 0:a? -c copy -movflags +faststart %OUTPUT_1%",
+                        which == 0 ? "{{name}}_remux.mkv" : "{{name}}_remux.mp4"))
+                .show();
+    }
+
     private void setupButtonListeners() {
         com.google.android.material.button.MaterialButton colorBtn =
                 new com.google.android.material.button.MaterialButton(this);
@@ -340,6 +374,13 @@ public class MainActivity extends BaseActivity implements
         colorBtn.setOnClickListener(v -> com.tech.ezconvert.ui.AppColors.choose(this));
         android.view.ViewGroup colorCard = (android.view.ViewGroup) selectFileBtn.getParent();
         colorCard.addView(colorBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        com.google.android.material.button.MaterialButton remuxBtn =
+                new com.google.android.material.button.MaterialButton(this);
+        remuxBtn.setText("One-tap remux (MKV / MP4)");
+        remuxBtn.setOnClickListener(v -> chooseRemux());
+        android.view.ViewGroup remuxCard = (android.view.ViewGroup) selectFileBtn.getParent();
+        remuxCard.addView(remuxBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
 
         // Track picker button, placed under "Select file"
         com.google.android.material.button.MaterialButton tracksBtn =
@@ -357,13 +398,8 @@ public class MainActivity extends BaseActivity implements
             String key = files.get(0);
             Uri selected = queueManager.getUri(key);
             Uri uri = selected != null ? selected : Uri.fromFile(new File(key));
-            com.tech.ezconvert.ui.TrackPicker.show(this, uri.toString(), command -> {
-                android.content.Intent intent = new android.content.Intent(
-                        this, com.tech.ezconvert.ui.CustomCommandActivity.class);
-                intent.putExtra("track_uri", uri.toString());
-                intent.putExtra("track_command", command);
-                startActivity(intent);
-            });
+            com.tech.ezconvert.ui.TrackPicker.show(this, uri.toString(),
+                    command -> openCommand(uri, command, null));
         });
 
         selectFileBtn.setOnClickListener(v -> {
