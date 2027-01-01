@@ -360,6 +360,39 @@ public class MainActivity extends BaseActivity implements
                 .show();
     }
 
+    /** Takes wrongly chosen files out of the selection; the files themselves are not deleted. */
+    private void removeSelectedFile() {
+        java.util.List<String> keys = new java.util.ArrayList<>(queueManager.getSelectedFilePaths());
+        if (keys.isEmpty()) {
+            ToastUtils.show(this, getString(R.string.toast_select_file_first));
+            return;
+        }
+        String[] names = new String[keys.size()];
+        for (int i = 0; i < names.length; i++) {
+            Uri uri = queueManager.getUri(keys.get(i));
+            names[i] = uri != null ? FileUtils.getDisplayName(this, uri) : new File(keys.get(i)).getName();
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("Tap a file to remove it")
+                .setItems(names, (dialog, which) -> {
+                    java.util.Map<String, Uri> uris = new java.util.HashMap<>();
+                    keys.remove(which);
+                    for (String key : keys) {
+                        Uri uri = queueManager.getUri(key);
+                        if (uri != null) uris.put(key, uri);
+                    }
+                    queueManager.clearSelection();
+                    if (keys.isEmpty()) {
+                        onSelectionCleared("No file selected");
+                    } else {
+                        queueManager.replaceSelection(keys, uris);
+                        updateRestoredSelectionStatus();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void setupButtonListeners() {
         com.google.android.material.button.MaterialButton remuxBtn =
                 new com.google.android.material.button.MaterialButton(this);
@@ -378,6 +411,13 @@ public class MainActivity extends BaseActivity implements
             }
             return uris;
         });
+        com.google.android.material.button.MaterialButton removeBtn =
+                new com.google.android.material.button.MaterialButton(this);
+        removeBtn.setText("Remove selected file");
+        removeBtn.setOnClickListener(v -> removeSelectedFile());
+        android.view.ViewGroup removeCard = (android.view.ViewGroup) selectFileBtn.getParent();
+        removeCard.addView(removeBtn, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
         // Wait until all buttons are added, then arrange each card in two columns
         selectFileBtn.post(() -> {
             com.tech.ezconvert.ui.HomeTools.twoColumns(selectFileBtn);
