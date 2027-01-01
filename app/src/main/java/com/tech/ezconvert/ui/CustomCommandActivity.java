@@ -149,7 +149,13 @@ public class CustomCommandActivity extends BaseActivity {
             resetItem.getIcon().mutate().setTint(MaterialColors.getColor(toolbar,
                     com.google.android.material.R.attr.colorOnSurfaceVariant));
         }
+        toolbar.getMenu().add(0, 1001, 0, "Tracks")
+                .setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
         toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1001) {
+                pickTracks();
+                return true;
+            }
             if (item.getItemId() == R.id.custom_command_reset) {
                 confirmResetScreen();
                 return true;
@@ -1430,6 +1436,18 @@ public class CustomCommandActivity extends BaseActivity {
                 .setNegativeButton(R.string.btn_cancel, null)
                 .setPositiveButton(R.string.btn_confirm_cancel, (dialog, which) -> WorkManager.getInstance(this).cancelWorkById(observedWorkId))
                 .show();
+    }
+
+    private void pickTracks() {
+        if (inputs.isEmpty()) {
+            showToast("Add a video first");
+            return;
+        }
+        TrackPicker.show(this, inputs.get(0).uri, command -> {
+            commandEditor.setText(command);
+            setExecutionMode("single");
+            if (!outputNameEditors.isEmpty()) outputNameEditors.get(0).setText("{{name}}_tracks.mkv");
+        });
     }
 
     private void savePreset() {
