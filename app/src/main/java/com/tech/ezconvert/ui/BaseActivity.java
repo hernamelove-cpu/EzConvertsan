@@ -69,6 +69,11 @@ public abstract class BaseActivity extends AppCompatActivity {
         return true;
     }
 
+    /** Part of the appearance state, so open screens refresh after a colour change. */
+    private int chosenColor() {
+        return getSharedPreferences("app_colors", MODE_PRIVATE).getInt("color", 0);
+    }
+
     /** 外观配置变化后重建当前页面，子类可按自身窗口特性调整重建方式 */
     protected void recreateForAppearanceChange() {
         recreate();
@@ -96,7 +101,7 @@ public abstract class BaseActivity extends AppCompatActivity {
             // The colour picked on the main page wins over wallpaper colours
             AppColors.apply(this);
             try {
-                appearanceStateKey = themeManager.getAppearanceStateKey();
+                appearanceStateKey = themeManager.getAppearanceStateKey() + chosenColor();
             } catch (Throwable e) {
                 Log.e("BaseActivity", "读取外观状态失败，当前页面跳过自动外观同步", e);
                 appearanceStateKey = null;
@@ -154,7 +159,7 @@ public abstract class BaseActivity extends AppCompatActivity {
         }
 
         try {
-            String currentStateKey = ThemeManager.getInstance(this).getAppearanceStateKey();
+            String currentStateKey = ThemeManager.getInstance(this).getAppearanceStateKey() + chosenColor();
             if (!appearanceStateKey.equals(currentStateKey)) {
                 // 不在 onResume 生命周期回调中直接 recreate，避免窗口尚未完成恢复时触发 Activity relaunch
                 appearanceStateKey = currentStateKey;

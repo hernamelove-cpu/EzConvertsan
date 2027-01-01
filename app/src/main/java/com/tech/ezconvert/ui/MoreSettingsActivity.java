@@ -138,6 +138,13 @@ public class MoreSettingsActivity extends BaseActivity {
 
     // 初始化视图组件
     private void initViews() {
+        com.google.android.material.button.MaterialButton colorButton =
+                new com.google.android.material.button.MaterialButton(this);
+        colorButton.setText("App colour");
+        colorButton.setOnClickListener(v -> AppColors.choose(this));
+        ((android.widget.LinearLayout) findViewById(R.id.scroll_content)).addView(colorButton, 0,
+                new android.widget.LinearLayout.LayoutParams(-1, -2));
+
         // 初始化 Toolbar
         toolbar = findViewById(R.id.title_container);
         
