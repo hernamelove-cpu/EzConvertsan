@@ -22,6 +22,19 @@ import com.tech.ezconvert.customcommand.CustomCommandSession;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeMap;
+import java.util.Set;
+import java.util.Map;
+import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import com.arthenica.ffmpegkit.FFprobeKit;
+import com.arthenica.ffmpegkit.FFmpegKitConfig;
+import android.widget.TextView;
+import android.widget.AdapterView;
+import android.graphics.Typeface;
 import java.util.function.Supplier;
 
 /** Main page extras: batch audio fix, favourite presets, space warning and a two-column layout. */
@@ -131,38 +144,79 @@ public final class HomeTools {
         return true;
     }
 
+    /** Reads the languages in the selected files first, so only real choices are shown. */
     private static void batch(Activity activity, List<Uri> uris) {
         if (noFiles(activity, uris)) return;
-        // The last entry in each list stands for every other language, including untagged tracks
-        String[] audioNames = {"English", "Tamil", "Telugu", "Kannada", "Malayalam", "all other languages"};
-        String[][] audioCodes = {{"eng", "en"}, {"tam", "ta"}, {"tel", "te"}, {"kan", "kn"}, {"mal", "ml"}};
-        String[] subNames = {"English", "Tamil", "all other languages"};
-        String[][] subCodes = {{"eng"}, {"tam"}};
-        String[] formats = {"Keep audio as it is", "Opus", "AAC", "AC3", "EAC3"};
+        Toast.makeText(activity, "Reading tracks…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            // Language code -> number of files that have it
+            Map<String, Integer> audio = new TreeMap<>();
+            Map<String, Integer> subs = new TreeMap<>();
+            int unreadable = 0;
+            for (Uri uri : uris) {
+                try {
+                    String path = "content".equals(uri.getScheme())
+                            ? FFmpegKitConfig.getSafParameterForRead(activity, uri) : uri.getPath();
+                    JSONArray streams = new JSONObject(FFprobeKit.executeWithArguments(new String[]{
+                            "-v", "quiet", "-print_format", "json", "-show_streams", path}).getOutput())
+                            .getJSONArray("streams");
+                    Set<String> seen = new HashSet<>();
+                    for (int i = 0; i < streams.length(); i++) {
+                        JSONObject stream = streams.getJSONObject(i);
+                        String type = stream.optString("codec_type");
+                        if (!"audio".equals(type) && !"subtitle".equals(type)) continue;
+                        JSONObject tags = stream.optJSONObject("tags");
+                        String code = tags == null ? "" : tags.optString("language");
+                        if (code.isEmpty() || !seen.add(type + code)) continue;
+                        ("audio".equals(type) ? audio : subs).merge(code, 1, Integer::sum);
+                    }
+                } catch (Exception e) {
+                    unreadable++;
+                }
+            }
+            int failed = unreadable;
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing()) return;
+                if (failed > 0) {
+                    Toast.makeText(activity, "Could not read " + failed + " file(s)",
+                            Toast.LENGTH_LONG).show();
+                }
+                batchForm(activity, uris, audio, subs);
+            });
+        }).start();
+    }
+
+    private static void batchForm(Activity activity, List<Uri> uris,
+                                  Map<String, Integer> audioFound, Map<String, Integer> subsFound) {
+        String[] formats = {"Keep as it is", "Opus", "AAC", "AC3", "EAC3"};
         String[] encoders = {"copy", "libopus", "aac", "ac3", "eac3"};
         String[] rates = {"96k", "128k", "192k", "256k", "384k", "640k"};
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(48, 16, 48, 0);
-        CheckBox[] audio = removeBoxes(activity, form, audioNames, " audio");
-        CheckBox[] subs = removeBoxes(activity, form, subNames, " subtitles");
-        CheckBox chapters = new CheckBox(activity);
-        chapters.setText("Remove all chapters");
-        form.addView(chapters);
-        CheckBox covers = new CheckBox(activity);
-        covers.setText("Remove cover images");
-        form.addView(covers);
-        CheckBox join = new CheckBox(activity);
-        join.setText("Then join all into one file");
-        form.addView(join);
-        CheckBox mp4 = new CheckBox(activity);
-        mp4.setText("Save as MP4 (otherwise MKV)");
-        form.addView(mp4);
+        Map<String, CheckBox> audio = keepBoxes(activity, form, "Audio to keep", audioFound, uris.size());
+        Map<String, CheckBox> subs = keepBoxes(activity, form, "Subtitles to keep", subsFound, uris.size());
+        heading(activity, form, "Convert audio to");
         Spinner format = spinner(activity, formats);
         Spinner rate = spinner(activity, rates);
         rate.setSelection(2);
+        rate.setVisibility(View.GONE);
+        format.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                rate.setVisibility(position == 0 ? View.GONE : View.VISIBLE);
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) { }
+        });
         form.addView(format);
         form.addView(rate);
+        heading(activity, form, "Other");
+        CheckBox chapters = box(activity, form, "Remove chapters", false);
+        CheckBox covers = box(activity, form, "Remove cover image", false);
+        CheckBox join = box(activity, form, "Join into one file", false);
+        join.setVisibility(uris.size() > 1 ? View.VISIBLE : View.GONE);
+        CheckBox mp4 = box(activity, form, "Save as MP4 (default MKV)", false);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(form);
         new MaterialAlertDialogBuilder(activity)
@@ -170,8 +224,8 @@ public final class HomeTools {
                 .setView(scroll)
                 .setPositiveButton("Next", (dialog, which) -> {
                     StringBuilder command = new StringBuilder("-i %INPUT% -map 0:V?");
-                    mapLanguages(command, "a", audio, audioCodes);
-                    mapLanguages(command, "s", subs, subCodes);
+                    mapKept(command, "a", audio);
+                    mapKept(command, "s", subs);
                     // Fonts and other attachments stay; cover art is a video stream flagged attached_pic
                     command.append(" -map 0:t?");
                     if (!covers.isChecked()) command.append(" -map 0:v:disp:attached_pic?");
@@ -188,51 +242,69 @@ public final class HomeTools {
                     command.append(" %OUTPUT_1%");
                     String built = command.toString();
                     EpisodeTools.dryRun(activity, uris, built, () -> {
-                    if (join.isChecked() || mp4.isChecked()) {
-                        Pipeline.start(activity, uris, built,
-                                join.isChecked(), mp4.isChecked());
-                    } else {
-                        open(activity, uris, built, "{{name}}_fixed.mkv");
-                    }
+                        if (join.isChecked() || mp4.isChecked()) {
+                            Pipeline.start(activity, uris, built, join.isChecked(), mp4.isChecked());
+                        } else {
+                            open(activity, uris, built, "{{name}}_fixed.mkv");
+                        }
                     });
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private static CheckBox[] removeBoxes(Activity activity, LinearLayout form,
-                                          String[] names, String kind) {
-        CheckBox[] boxes = new CheckBox[names.length];
-        for (int i = 0; i < names.length; i++) {
-            boxes[i] = new CheckBox(activity);
-            boxes[i].setText("Remove " + names[i] + kind);
-            form.addView(boxes[i]);
+    private static void heading(Activity activity, LinearLayout form, String text) {
+        TextView view = new TextView(activity);
+        view.setText(text);
+        view.setTypeface(null, Typeface.BOLD);
+        view.setPadding(0, 32, 0, 8);
+        form.addView(view);
+    }
+
+    private static CheckBox box(Activity activity, LinearLayout form, String text, boolean checked) {
+        CheckBox box = new CheckBox(activity);
+        box.setText(text);
+        box.setChecked(checked);
+        form.addView(box);
+        return box;
+    }
+
+    /** One ticked box per language found; unticking removes it. Unlabelled tracks always stay. */
+    private static Map<String, CheckBox> keepBoxes(Activity activity, LinearLayout form, String title,
+                                                   Map<String, Integer> found, int files) {
+        Map<String, CheckBox> boxes = new LinkedHashMap<>();
+        if (found.isEmpty()) return boxes;
+        heading(activity, form, title);
+        for (Map.Entry<String, Integer> entry : found.entrySet()) {
+            String code = entry.getKey();
+            String name = languageName(code);
+            if (name.equalsIgnoreCase(code)) name = code;
+            if (files > 1) name += "  (" + entry.getValue() + " of " + files + " files)";
+            boxes.put(code, box(activity, form, name, true));
         }
         return boxes;
     }
 
-    /** Languages removed by "all other languages". Anything not listed is kept, to stay safe. */
-    private static final String[] OTHER_LANGUAGES = ("hin hi fre fra fr spa es ger deu de ita it "
-            + "por pt rus ru jpn ja kor ko chi zho zh ara ar tur tr tha th vie vi ind id may msa ms "
-            + "pol pl dut nld nl swe sv nor nob no dan da fin fi cze ces cs hun hu rum ron ro "
-            + "gre ell el heb he ukr uk ben bn mar mr guj gu pan pa urd ur ori or asm as fil tgl "
-            + "hrv hr srp sr slo slk sk slv sl bul bg est et lav lv lit lt ice isl is cat ca "
-            + "baq eus eu glg gl per fas fa").split(" ");
+    private static String languageName(String code) {
+        switch (code) {
+            case "hin": return "Hindi";
+            case "eng": return "English";
+            case "tam": return "Tamil";
+            case "tel": return "Telugu";
+            case "kan": return "Kannada";
+            case "mal": return "Malayalam";
+            case "und": return "Unknown language";
+            default: return new Locale(code).getDisplayLanguage(Locale.ENGLISH);
+        }
+    }
 
-    /** Keeps every track, then subtracts the unwanted languages. The last box is "all other". */
-    private static void mapLanguages(StringBuilder command, String type,
-                                     CheckBox[] remove, String[][] codes) {
+    /** Maps every track of a type, then subtracts the unticked languages. */
+    private static void mapKept(StringBuilder command, String type, Map<String, CheckBox> boxes) {
         command.append(" -map 0:").append(type).append('?');
-        List<String> unwanted = new ArrayList<>();
-        for (int i = 0; i < codes.length; i++) {
-            if (remove[i].isChecked()) unwanted.addAll(java.util.Arrays.asList(codes[i]));
-        }
-        if (remove[codes.length].isChecked()) {
-            unwanted.addAll(java.util.Arrays.asList(OTHER_LANGUAGES));
-        }
-        for (String code : unwanted) {
-            // The ? lets files without that language pass
-            command.append(" -map -0:").append(type).append(":m:language:").append(code).append('?');
+        for (Map.Entry<String, CheckBox> entry : boxes.entrySet()) {
+            if (entry.getValue().isChecked()) continue;
+            // No trailing ?: FFmpeg would read it as part of the language and remove nothing
+            command.append(" -map -0:").append(type).append(":m:language:").append(entry.getKey());
         }
     }
 
