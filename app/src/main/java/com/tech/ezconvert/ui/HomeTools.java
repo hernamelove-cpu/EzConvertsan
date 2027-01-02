@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.Locale;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -152,6 +153,8 @@ public final class HomeTools {
             // Language code -> number of files that have it
             Map<String, Integer> audio = new TreeMap<>();
             Map<String, Integer> subs = new TreeMap<>();
+            // Type + language code -> the kinds of track found, such as "EAC3 5.1"
+            Map<String, Set<String>> details = new TreeMap<>();
             int unreadable = 0;
             for (Uri uri : uris) {
                 try {
@@ -167,7 +170,10 @@ public final class HomeTools {
                         if (!"audio".equals(type) && !"subtitle".equals(type)) continue;
                         JSONObject tags = stream.optJSONObject("tags");
                         String code = tags == null ? "" : tags.optString("language");
-                        if (code.isEmpty() || !seen.add(type + code)) continue;
+                        if (code.isEmpty()) continue;
+                        details.computeIfAbsent(type + code, k -> new LinkedHashSet<>())
+                                .add(trackDetail(stream, tags));
+                        if (!seen.add(type + code)) continue;
                         ("audio".equals(type) ? audio : subs).merge(code, 1, Integer::sum);
                     }
                 } catch (Exception e) {
@@ -181,21 +187,24 @@ public final class HomeTools {
                     Toast.makeText(activity, "Could not read " + failed + " file(s)",
                             Toast.LENGTH_LONG).show();
                 }
-                batchForm(activity, uris, audio, subs);
+                batchForm(activity, uris, audio, subs, details);
             });
         }).start();
     }
 
     private static void batchForm(Activity activity, List<Uri> uris,
-                                  Map<String, Integer> audioFound, Map<String, Integer> subsFound) {
+                                  Map<String, Integer> audioFound, Map<String, Integer> subsFound,
+                                  Map<String, Set<String>> details) {
         String[] formats = {"Keep as it is", "Opus", "AAC", "AC3", "EAC3"};
         String[] encoders = {"copy", "libopus", "aac", "ac3", "eac3"};
         String[] rates = {"96k", "128k", "192k", "256k", "384k", "640k"};
         LinearLayout form = new LinearLayout(activity);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(48, 16, 48, 0);
-        Map<String, CheckBox> audio = keepBoxes(activity, form, "Audio to keep", audioFound, uris.size());
-        Map<String, CheckBox> subs = keepBoxes(activity, form, "Subtitles to keep", subsFound, uris.size());
+        Map<String, CheckBox> audio = keepBoxes(activity, form, "Audio to keep", audioFound,
+                details, "audio", uris.size());
+        Map<String, CheckBox> subs = keepBoxes(activity, form, "Subtitles to keep", subsFound,
+                details, "subtitle", uris.size());
         heading(activity, form, "Convert audio to");
         Spinner format = spinner(activity, formats);
         Spinner rate = spinner(activity, rates);
@@ -271,7 +280,9 @@ public final class HomeTools {
 
     /** One ticked box per language found; unticking removes it. Unlabelled tracks always stay. */
     private static Map<String, CheckBox> keepBoxes(Activity activity, LinearLayout form, String title,
-                                                   Map<String, Integer> found, int files) {
+                                                   Map<String, Integer> found,
+                                                   Map<String, Set<String>> details,
+                                                   String type, int files) {
         Map<String, CheckBox> boxes = new LinkedHashMap<>();
         if (found.isEmpty()) return boxes;
         heading(activity, form, title);
@@ -280,9 +291,28 @@ public final class HomeTools {
             String name = languageName(code);
             if (name.equalsIgnoreCase(code)) name = code;
             if (files > 1) name += "  (" + entry.getValue() + " of " + files + " files)";
+            name += "\n" + String.join(", ", details.get(type + code));
             boxes.put(code, box(activity, form, name, true));
         }
         return boxes;
+    }
+
+    /** Short description of one track: codec, channels, and its title or forced flag. */
+    private static String trackDetail(JSONObject stream, JSONObject tags) {
+        String codec = stream.optString("codec_name", "unknown");
+        if ("subrip".equals(codec)) codec = "srt";
+        if ("hdmv_pgs_subtitle".equals(codec)) codec = "pgs";
+        String detail = codec.toUpperCase(Locale.ENGLISH);
+        int channels = stream.optInt("channels");
+        if (channels > 0) {
+            detail += " " + (channels == 8 ? "7.1" : channels == 6 ? "5.1"
+                    : channels == 2 ? "2.0" : channels == 1 ? "mono" : channels + "ch");
+        }
+        String title = tags.optString("title");
+        if (!title.isEmpty()) detail += " (" + title + ")";
+        JSONObject flags = stream.optJSONObject("disposition");
+        if (flags != null && flags.optInt("forced") == 1) detail += " forced";
+        return detail;
     }
 
     private static String languageName(String code) {
